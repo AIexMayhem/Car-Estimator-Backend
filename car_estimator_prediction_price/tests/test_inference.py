@@ -18,3 +18,18 @@ class InferenceTest(unittest.TestCase):
             images = list(pool.map(lambda _: graph_build(*self.args), range(8)))
         self.assertTrue(images[0].startswith(b"\x89PNG"))
         self.assertEqual(len(set(images)), 1)
+
+    def test_nonpositive_estimate_is_not_published(self):
+        import grpc
+        import prediction_pb2 as pb
+        from server import PredictionService
+
+        class Context:
+            def abort(self, code, details):
+                raise RuntimeError(code)
+
+        request = pb.PredictRequest(make="Toyota", model="Camry", year=2015,
+            hp=100, body="Sedan", yearsell=2023, odometer=200000, color="Black")
+        with self.assertRaises(RuntimeError) as caught:
+            PredictionService().Predict(request, Context())
+        self.assertEqual(caught.exception.args[0], grpc.StatusCode.OUT_OF_RANGE)

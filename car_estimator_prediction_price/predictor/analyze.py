@@ -44,6 +44,10 @@ def get_sells(make, model):
 def graph_build(make, model, year, hp, body, yearsell, odometer, color):
     years = range(max(year, yearsell - 3), min(2100, yearsell + 4) + 1)
     prices = [get_car_info(make, model, year, hp, body, y, odometer, color) for y in years]
+    valid = [(y, p) for y, p in zip(years, prices) if p > 0]
+    if not valid:
+        raise ValueError("no positive estimates")
+    years, prices = zip(*valid)
     image = Image.new("RGB", (640, 300), "#101827")
     draw = ImageDraw.Draw(image)
     ceiling = max(max(prices), 1)

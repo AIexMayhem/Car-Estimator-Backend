@@ -2,7 +2,7 @@
 
 [![Verify and deliver](https://github.com/AIexMayhem/Car-Estimator-Backend/actions/workflows/ci.yml/badge.svg)](https://github.com/AIexMayhem/Car-Estimator-Backend/actions/workflows/ci.yml)
 
-An HTTP API for estimating used car prices, browsing listings and managing favorites. Three Go services and a Python inference service share versioned gRPC contracts. [Web client](https://github.com/AIexMayhem/Car-Estimator) · [OpenAPI](docs/openapi.yaml) · [Operations](docs/operations.md)
+An HTTP API for estimating used car prices, browsing listings and managing favorites. Three Go services and a Python inference service share versioned gRPC contracts. [Related standalone web app](https://github.com/AIexMayhem/Car-Estimator) · [OpenAPI](docs/openapi.yaml) · [Operations](docs/operations.md)
 
 ```mermaid
 flowchart LR
@@ -38,7 +38,7 @@ curl -fsS http://127.0.0.1:4242/prediction \
   -d '{"make":"Toyota","model":"Camry","year":2015,"hp":180,"body":"Sedan","yearSell":2022,"odometer":85000,"color":"Black"}'
 ```
 
-This fixture returns a price of **4724** in the original model's units, a sales count, photo URLs and a base64 PNG. The included historical model has no documented currency, training methodology or held-out accuracy. Use the result for demonstration only. Unsupported categories return HTTP 400. The chart varies the sale year while keeping the other features fixed.
+This fixture returns a price of **4724** in the original model's units, a sales count, photo URLs and a base64 PNG. The included historical model has no documented currency, training methodology or held-out accuracy. Use the result for demonstration only. Unsupported categories return HTTP 400. A nonpositive estimate returns HTTP 422. See the [reproducible model audit](docs/model.md). The chart varies the sale year while keeping the other features fixed.
 
 ## Verify changes
 

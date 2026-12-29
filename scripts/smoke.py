@@ -84,6 +84,7 @@ def test():
     assert result["price"] == 4724 and base64.b64decode(result["graph_img"]).startswith(b"\x89PNG")
     assert result == call("/prediction", "POST", features)
     call("/prediction", "POST", dict(features, hp=-1), expected=400)
+    call("/prediction", "POST", dict(features, hp=100, yearSell=2023, odometer=200000), expected=422)
     print("PASS: profile, ownership, CRUD, search, favorites, refresh race, unregister, prediction")
 
 

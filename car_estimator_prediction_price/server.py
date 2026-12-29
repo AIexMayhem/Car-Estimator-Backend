@@ -18,6 +18,8 @@ class PredictionService(rpc.PredictionServiceServicer):
             price = get_car_info(*args)
         except ValueError as exc:
             context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(exc))
+        if price <= 0:
+            context.abort(grpc.StatusCode.OUT_OF_RANGE, "no positive estimate for these inputs")
         return pb.PredictResponse(
             price=price, sell_count=get_sells(*args[:2]),
             photo_urls=get_photos(*args[:3]), graph_png=graph_build(*args)

@@ -327,6 +327,8 @@ paths:
     post:
       summary: Estimate a car price
       responses:
+        '422':
+          description: The model cannot produce a positive estimate for these inputs.
         '200':
           description: Success
           content:

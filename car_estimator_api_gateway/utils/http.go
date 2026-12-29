@@ -9,7 +9,7 @@ import (
 )
 
 var statusCodes = map[codes.Code]int{
-	codes.InvalidArgument: 400, codes.Unauthenticated: 401, codes.PermissionDenied: 403,
+	codes.OutOfRange: 422, codes.InvalidArgument: 400, codes.Unauthenticated: 401, codes.PermissionDenied: 403,
 	codes.NotFound: 404, codes.AlreadyExists: 409, codes.FailedPrecondition: 412,
 	codes.ResourceExhausted: 429, codes.Unavailable: 503, codes.DeadlineExceeded: 504, codes.Canceled: 408,
 }
