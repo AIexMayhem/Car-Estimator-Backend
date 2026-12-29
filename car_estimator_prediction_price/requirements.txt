@@ -1,8 +1,5 @@
-grpcio
-grpcio-tools
-pandas
-numpy
-scipy
-matplotlib
-joblib
-scikit-learn==1.6.1
+grpcio==1.86.1
+grpcio-health-checking==1.86.1
+pillow==13.0.0
+protobuf==7.37.1
+typing-extensions==4.16.0

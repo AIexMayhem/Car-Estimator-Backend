@@ -1,93 +1,62 @@
-import os
-import joblib
-import pandas as pd
-import numpy as np
-import random
-from scipy.interpolate import make_interp_spline
-import matplotlib.pyplot as plt
+"""Linear inference using the exported scikit-learn coefficients."""
+import csv
+import json
 from io import BytesIO
-from predictor.lookup import build_photo_key, build_sell_key, ensure_min_photos
+from pathlib import Path
 
-plt.switch_backend('agg')
+from PIL import Image, ImageDraw
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATA_DIR = os.path.join(BASE_DIR, 'model_data')
-MODEL_PATH = os.path.join(DATA_DIR, 'linear_model.sav')
-DUMMIES = os.path.join(DATA_DIR, 'car_dummies.csv')
-PICS_PATH = os.path.join(DATA_DIR, 'pictures.csv')
-SELLS_PATH = os.path.join(DATA_DIR, 'sells.csv')
+from predictor.lookup import build_photo_key, build_sell_key
 
-load_model = joblib.load(open(MODEL_PATH, 'rb'))
-FEATURE_NAMES = list(load_model.feature_names_in_)
+DATA = Path(__file__).parent / "model_data"
+MODEL = json.loads((DATA / "linear_model.json").read_text())
+WEIGHTS = {k.casefold(): v for k, v in MODEL["weights"].items()}
+with (DATA / "pictures.csv").open(encoding="utf-8", newline="") as f:
+    PICTURES = {r["Car"].casefold(): r["Pics"].split() for r in csv.DictReader(f)}
+with (DATA / "sells.csv").open(encoding="utf-8", newline="") as f:
+    SALES = {r["Car"].casefold(): int(r["Count"]) for r in csv.DictReader(f)}
 
-pics = pd.read_csv(PICS_PATH)
-sells = pd.read_csv(SELLS_PATH)
 
-def get_car_info(make: str, model: str, year: int, hp: int,
-                 body: str, yearsell: int, odometer: int, color: str) -> int:
-    dummy = dict.fromkeys(FEATURE_NAMES, 0)
+def get_car_info(make, model, year, hp, body, yearsell, odometer, color):
+    if not (1886 <= year <= yearsell <= 2100 and 0 < hp <= 10000
+            and 0 <= odometer <= 10000000):
+        raise ValueError("invalid numeric features")
+    price = MODEL["intercept"]
+    for field, value in (("year", year), ("hp", hp), ("odometer", odometer),
+                         ("yearsell", yearsell)):
+        price += WEIGHTS[field] * value
+    for field, value in (("make", make), ("model", model), ("body", body), ("color", color)):
+        key = field + "_" + value.strip().casefold()
+        if key not in WEIGHTS:
+            raise ValueError("unsupported " + field)
+        price += WEIGHTS[key]
+    return max(round(price), 0)
 
-    for k, v in {
-        'Year': year,
-        'HP': hp,
-        'Odometer': odometer,
-        'Yearsell': yearsell
-    }.items():
-        if k in dummy:
-            dummy[k] = v
 
-    for prefix, val in (
-        ('Make_', make.replace(' ', '_')),
-        ('Model_', model.replace(' ', '_')),
-        ('Body_', body),
-        ('Color_', color)
-    ):
-        col = f"{prefix}{val}"
-        if col in dummy:
-            dummy[col] = 1
+def get_photos(make, model, year):
+    return PICTURES.get(build_photo_key(make, model, year).casefold(), [])
 
-    df = pd.DataFrame([dummy], columns=FEATURE_NAMES)
-    y_pred = load_model.predict(df)[0]
-    price  = max(int(round(y_pred, 0)), 0)
 
-    return price + random.randint(-price // 10, price // 10)
+def get_sells(make, model):
+    return SALES.get(build_sell_key(make, model).casefold(), 0)
 
-def get_photos(make: str, model: str, year: int) -> list[str]:
-    key = build_photo_key(make, model, year)
-    for _, row in pics.iterrows():
-        if row['Car'] == key:
-            return ensure_min_photos(row['Pics'].split())
-    return []
 
-def get_sells(make: str, model: str) -> int:
-    key = build_sell_key(make, model)
-    for _, row in sells.iterrows():
-        if row['Car'] == key:
-            return int(row['Count'])
-    return 0
-
-def graph_build(make: str, model: str, year: int, hp: int,
-                body: str, yearsell: int, odometer: int, color: str) -> bytes:
-
-    period = 8
-    xs, ys = [], []
-    base_year = yearsell - 4
-
-    for i in range(period):
-        y = base_year + i + 1
-        price = get_car_info(make, model, year, hp, body, y, odometer, color)
-        xs.append(y)
-        ys.append(price if price > 0 else 0)
-
-    xnew = np.linspace(min(xs), max(xs), 300)
-    spl = make_interp_spline(xs, ys, k=3)
-    smooth = spl(xnew)
-
-    plt.clf()
-    plt.plot(xnew, smooth)
-    plt.box(False)
-
+def graph_build(make, model, year, hp, body, yearsell, odometer, color):
+    years = range(max(year, yearsell - 3), min(2100, yearsell + 4) + 1)
+    prices = [get_car_info(make, model, year, hp, body, y, odometer, color) for y in years]
+    image = Image.new("RGB", (640, 300), "#101827")
+    draw = ImageDraw.Draw(image)
+    ceiling = max(max(prices), 1)
+    draw.text((24, 16), "Estimated price by sale year", fill="white", font_size=16)
+    points = []
+    for i, (y, price) in enumerate(zip(years, prices)):
+        x = 48 + round(544 * i / max(len(prices) - 1, 1))
+        points.append((x, 250 - round(180 * price / ceiling)))
+        draw.text((x, 270), str(y), anchor="mm", fill="#cbd5e1", font_size=14)
+    draw.line(points, fill="#38bdf8", width=3)
+    for (x, y), price in zip(points, prices):
+        draw.ellipse((x - 4, y - 4, x + 4, y + 4), fill="white")
+        draw.text((x, y - 15), str(price), anchor="mm", fill="white", font_size=13)
     buf = BytesIO()
-    plt.savefig(buf, format='png')
-    buf.seek(0)
-    return buf.read()
+    image.save(buf, format="PNG")
+    return buf.getvalue()
