@@ -10,12 +10,12 @@ import (
 )
 
 type Migrator struct {
-	migrationTool 	*migrate.Migrate
+	migrationTool *migrate.Migrate
 }
 
 func NewMigrator(conf *Config, path string) (*Migrator, error) {
 	newMigrationTool, err := migrate.New(
-        "file://" + path, conf.GetPgConnString(false))
+		"file://"+path, conf.GetPgConnString(false))
 
 	if err != nil {
 		fmt.Println("Error occured trying to init migration tool - ", err)
@@ -28,6 +28,7 @@ func NewMigrator(conf *Config, path string) (*Migrator, error) {
 }
 
 func (m *Migrator) Apply() error {
+	defer m.migrationTool.Close()
 	err := m.migrationTool.Up()
 
 	if err == migrate.ErrNoChange {

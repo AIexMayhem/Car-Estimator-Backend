@@ -16,8 +16,8 @@ import (
 
 var (
 	ErrInvalidCredentials = errors.New("invalid credentials")
-	ErrSourceChanged = errors.New("source changed")
-	ErrAlreadyLoggedIn = errors.New("already logged in")
+	ErrSourceChanged      = errors.New("source changed")
+	ErrAlreadyLoggedIn    = errors.New("already logged in")
 )
 
 type IUserProvider interface {
@@ -31,6 +31,7 @@ type ISessionProvider interface {
 }
 
 type ISessionSaver interface {
+	Rotate(context.Context, string, *domain.Session, time.Duration) (string, error)
 	Save(ctx context.Context, session *domain.Session, expiresIn time.Duration) (string, error)
 }
 
@@ -40,34 +41,31 @@ type ISessionRemover interface {
 }
 
 type AuthService struct {
-	userProvider IUserProvider
+	userProvider    IUserProvider
 	sessionProvider ISessionProvider
-	sessionSaver ISessionSaver
-	sessionRemover ISessionRemover
-	logger *slog.Logger
+	sessionSaver    ISessionSaver
+	sessionRemover  ISessionRemover
+	logger          *slog.Logger
 }
 
-func NewAuthService (
-		userProvider IUserProvider,
-		sessionProvider ISessionProvider, 
-		sessionSaver ISessionSaver,
-		sessionRemover ISessionRemover,
-		logger *slog.Logger) *AuthService {
+func NewAuthService(
+	userProvider IUserProvider,
+	sessionProvider ISessionProvider,
+	sessionSaver ISessionSaver,
+	sessionRemover ISessionRemover,
+	logger *slog.Logger) *AuthService {
 	return &AuthService{
-		userProvider: userProvider,
+		userProvider:    userProvider,
 		sessionProvider: sessionProvider,
-		sessionSaver: sessionSaver,
-		sessionRemover: sessionRemover,
-		logger: logger,
+		sessionSaver:    sessionSaver,
+		sessionRemover:  sessionRemover,
+		logger:          logger,
 	}
 }
 
 func (s *AuthService) Login(ctx context.Context, email, password string, source domain.Source) (*domain.TokenPair, *uuid.UUID, error) {
 	log := s.logger.With(
 		slog.String("operation", "login"),
-		slog.String("email", email),
-		slog.String("ip address", source.IpAddress),
-		slog.String("user agent", source.UserAgent),
 	)
 
 	log.Info("authorization attempt...")
@@ -75,7 +73,9 @@ func (s *AuthService) Login(ctx context.Context, email, password string, source 
 	user, err := s.userProvider.Get(ctx, email)
 	if err != nil {
 		if errors.Is(err, database.ErrUserNotFound) {
-			s.logger.WarnContext(ctx, "user not found", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "user not found")
+		} else {
+			return nil, nil, fmt.Errorf("user lookup: %w", err)
 		}
 		return nil, nil, fmt.Errorf("login error - %w", ErrInvalidCredentials)
 	}
@@ -94,27 +94,27 @@ func (s *AuthService) Login(ctx context.Context, email, password string, source 
 			return nil, nil, fmt.Errorf("login error - %w", ErrAlreadyLoggedIn)
 		}
 	}
-	
+
 	accessToken, err := CreateJWT(user)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	newSession := &domain.Session{
-		UserId: user.Id,
-		Email: user.Email,
-		Source: source,
+		UserId:    user.Id,
+		Email:     user.Email,
+		Source:    source,
 		CreatedAt: time.Now(),
 	}
 
-	refreshToken, err := s.sessionSaver.Save(ctx, newSession, time.Hour * 24 * 30)
+	refreshToken, err := s.sessionSaver.Save(ctx, newSession, time.Hour*24*30)
 	if err != nil {
 		return nil, nil, err
 	}
 
 	log.Info("successfully logged in!")
 	return &domain.TokenPair{
-		Access: accessToken,
+		Access:  accessToken,
 		Refresh: refreshToken,
 	}, &(user.Id), nil
 }
@@ -148,14 +148,12 @@ func (s *AuthService) GetUser(ctx context.Context, userId uuid.UUID) (*domain.Us
 	user, err := s.userProvider.GetById(ctx, userId)
 	if err != nil {
 		if errors.Is(err, database.ErrUserNotFound) {
-			s.logger.WarnContext(ctx, "user not found", slog.Any("error", err))
+			s.logger.WarnContext(ctx, "user not found")
 		}
 		return nil, fmt.Errorf("get user error - %w", err)
 	}
 
-	log.Info("successfully retreived user!", 
-		slog.Any("user data", user.UserPublic),
-	)
+	log.Info("successfully retreived user!")
 
 	return &user.UserPublic, nil
 }
@@ -163,8 +161,6 @@ func (s *AuthService) GetUser(ctx context.Context, userId uuid.UUID) (*domain.Us
 func (s *AuthService) Refresh(ctx context.Context, refreshToken string, source domain.Source) (*domain.TokenPair, error) {
 	log := s.logger.With(
 		slog.String("operation", "refresh"),
-		slog.String("ip address", source.IpAddress),
-		slog.String("user agent", source.UserAgent),
 	)
 
 	log.Info("try to refresh tokens...")
@@ -177,22 +173,12 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string, source d
 		return nil, fmt.Errorf("refresh error - %w", err)
 	}
 
-	if err = s.sessionRemover.Delete(ctx, refreshToken); err != nil {
-		return nil, fmt.Errorf("refresh error - %w", err)
-	}
-
 	if session.IpAddress != source.IpAddress || session.UserAgent != source.UserAgent {
 		return nil, ErrSourceChanged
 	}
-
-	newRefreshToken, err := s.sessionSaver.Save(ctx, session, time.Hour * 24 * 30)
-	if err != nil {
-		return nil, err
-	}
-
 	accessToken, err := CreateJWT(&domain.User{
 		UserPublic: domain.UserPublic{
-			Id: session.UserId, 
+			Id:    session.UserId,
 			Email: session.Email,
 		},
 	})
@@ -201,9 +187,13 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string, source d
 		return nil, err
 	}
 
+	newRefreshToken, err := s.sessionSaver.Rotate(ctx, refreshToken, session, 30*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
 	log.Info("successfully refreshed tokens!")
 	return &domain.TokenPair{
-		Access: accessToken,
+		Access:  accessToken,
 		Refresh: newRefreshToken,
 	}, nil
 }

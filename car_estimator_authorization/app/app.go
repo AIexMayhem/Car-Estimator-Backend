@@ -2,8 +2,11 @@ package app
 
 import (
 	"fmt"
+	"google.golang.org/grpc/health"
+	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"log/slog"
 	"net"
+	"time"
 
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/recovery"
 	"github.com/nikita-itmo-gh-acc/car_estimator_authorization/database"
@@ -20,11 +23,11 @@ type repository interface {
 }
 
 type App struct {
-	logger *slog.Logger
-	users repository
-	sessions repository
+	logger     *slog.Logger
+	users      repository
+	sessions   repository
 	gRPCserver *grpc.Server
-	port int
+	port       int
 }
 
 func New(logger *slog.Logger, userStorageConfig, sessionStorageConfig *database.Config, port int) (*App, error) {
@@ -39,7 +42,7 @@ func New(logger *slog.Logger, userStorageConfig, sessionStorageConfig *database.
 	}
 
 	authService := services.NewAuthService(
-		userRepository, 
+		userRepository,
 		sessionRepository,
 		sessionRepository,
 		sessionRepository,
@@ -55,17 +58,17 @@ func New(logger *slog.Logger, userStorageConfig, sessionStorageConfig *database.
 	)
 
 	recoveryOpts := []recovery.Option{
-        recovery.WithRecoveryHandler(func(p interface{}) (err error) {
-            logger.Error("Recovered from panic", slog.Any("panic", p))
+		recovery.WithRecoveryHandler(func(p interface{}) (err error) {
+			logger.Error("Recovered from panic", slog.Any("panic", p))
 
-            return status.Errorf(codes.Internal, "internal error")
-        }),
-    }
+			return status.Errorf(codes.Internal, "internal error")
+		}),
+	}
 
-	privateHandlers := map[string]struct{} {
+	privateHandlers := map[string]struct{}{
 		"/profile.ProfileService/Unregister": {},
-		"/profile.ProfileService/Logout": {},
-		"/profile.ProfileService/Refresh": {},
+		"/profile.ProfileService/Logout":     {},
+		"/profile.ProfileService/Refresh":    {},
 	}
 
 	chain := grpc.ChainUnaryInterceptor(
@@ -75,14 +78,15 @@ func New(logger *slog.Logger, userStorageConfig, sessionStorageConfig *database.
 	)
 
 	server := grpc.NewServer(chain)
+	healthpb.RegisterHealthServer(server, health.NewServer())
 	grpc_server.RegisterServer(server, authService, registrarService)
 
 	return &App{
-		logger: logger,
-		users: userRepository,
-		sessions: sessionRepository,
+		logger:     logger,
+		users:      userRepository,
+		sessions:   sessionRepository,
 		gRPCserver: server,
-		port: port,
+		port:       port,
 	}, nil
 }
 
@@ -97,13 +101,16 @@ func (app *App) Run() error {
 	app.logger.Info("grpc server started!")
 
 	if err := app.gRPCserver.Serve(l); err != nil {
-        return fmt.Errorf("run failed: %w", err)
-    }
+		return fmt.Errorf("run failed: %w", err)
+	}
 
 	return nil
 }
 
 func (app *App) Stop() {
+	timer := time.AfterFunc(8*time.Second, app.gRPCserver.Stop)
+	app.gRPCserver.GracefulStop()
+	timer.Stop()
 	if app.users != nil {
 		app.users.Exit()
 	}
@@ -112,5 +119,4 @@ func (app *App) Stop() {
 		app.sessions.Exit()
 	}
 
-	app.gRPCserver.GracefulStop()
 }

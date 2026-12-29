@@ -9,7 +9,7 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-func RefreshTokenInterceptor(privateHandlers map[string]struct{}) grpc.UnaryServerInterceptor { 
+func RefreshTokenInterceptor(privateHandlers map[string]struct{}) grpc.UnaryServerInterceptor {
 	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		if _, ok := privateHandlers[info.FullMethod]; !ok {
 			return handler(ctx, req)
@@ -21,7 +21,7 @@ func RefreshTokenInterceptor(privateHandlers map[string]struct{}) grpc.UnaryServ
 		}
 
 		values := md.Get("refreshToken")
-		if len(values) == 0 {
+		if len(values) != 1 || values[0] == "" {
 			return nil, status.Error(codes.Unauthenticated, "refresh token missing")
 		}
 

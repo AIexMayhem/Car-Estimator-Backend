@@ -25,7 +25,7 @@ func TestRefreshRejectsChangedSource(t *testing.T) {
 	}
 	session := &domain.Session{
 		UserId: userID,
-		Email: "test@test.ru",
+		Email:  "test@test.ru",
 		Source: storedSource,
 	}
 
@@ -37,9 +37,6 @@ func TestRefreshRejectsChangedSource(t *testing.T) {
 	sessionProvider.
 		On("Get", mock.Anything, refreshToken).
 		Return(session, nil)
-	sessionRemover.
-		On("Delete", mock.Anything, refreshToken).
-		Return(nil)
 
 	authService := services.NewAuthService(
 		userProvider,

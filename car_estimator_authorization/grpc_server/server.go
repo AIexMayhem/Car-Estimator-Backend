@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"github.com/nikita-itmo-gh-acc/car_estimator_api_contracts/identity"
+	"net/mail"
+	"strings"
 	"time"
 
 	"google.golang.org/grpc"
@@ -20,7 +22,7 @@ import (
 )
 
 type ServerAPI struct {
-	Auth IAuthService
+	Auth      IAuthService
 	Registrar IRegistrarSesvice
 	pb.UnimplementedProfileServiceServer
 }
@@ -38,7 +40,7 @@ type IRegistrarSesvice interface {
 }
 
 func RegisterServer(srv *grpc.Server, auth IAuthService, reg IRegistrarSesvice) {
-	pb.RegisterProfileServiceServer(srv, &ServerAPI{ Auth: auth, Registrar: reg })
+	pb.RegisterProfileServiceServer(srv, &ServerAPI{Auth: auth, Registrar: reg})
 }
 
 func GetRefreshToken(ctx context.Context) (string, error) {
@@ -66,11 +68,11 @@ func (s *ServerAPI) Login(ctx context.Context, in *pb.LoginRequest) (t *pb.Login
 
 	data := in.GetSource()
 
-	tokens, userId, err := s.Auth.Login(ctx, in.GetEmail(), in.GetPassword(), domain.Source{IpAddress: data.Ip, UserAgent: data.UserAgent})
+	tokens, userId, err := s.Auth.Login(ctx, in.GetEmail(), in.GetPassword(), domain.Source{IpAddress: data.GetIp(), UserAgent: data.GetUserAgent()})
 	if err != nil {
 		switch {
 		case errors.Is(err, services.ErrInvalidCredentials):
-			return nil, status.Error(codes.InvalidArgument, "wrong email or password")
+			return nil, status.Error(codes.Unauthenticated, "wrong email or password")
 		case errors.Is(err, services.ErrAlreadyLoggedIn):
 			return nil, status.Error(codes.AlreadyExists, "user already logged in")
 		default:
@@ -81,7 +83,7 @@ func (s *ServerAPI) Login(ctx context.Context, in *pb.LoginRequest) (t *pb.Login
 	return &pb.LoginResponse{
 		UserId: &pb.UUID{Value: userId.String()},
 		Tokens: &pb.TokenResponse{
-			AccessToken: tokens.Access, 
+			AccessToken:  tokens.Access,
 			RefreshToken: tokens.Refresh,
 		},
 	}, nil
@@ -113,6 +115,13 @@ func (s *ServerAPI) GetUser(ctx context.Context, in *pb.UserRequest) (*pb.UserRe
 		return nil, status.Error(codes.InvalidArgument, "userId has wrong format")
 	}
 
+	subject, err := identity.Subject(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if subject != id.String() {
+		return nil, status.Error(codes.PermissionDenied, "private profile")
+	}
 	user, err := s.Auth.GetUser(ctx, id)
 	if err != nil {
 		if errors.Is(err, database.ErrUserNotFound) {
@@ -125,30 +134,34 @@ func (s *ServerAPI) GetUser(ctx context.Context, in *pb.UserRequest) (*pb.UserRe
 		UserId: &pb.UUID{
 			Value: user.Id.String(),
 		},
-		Fullname: user.FullName,
-		Email: user.Email,
-		Phone: user.Phone,
-		Birthdate: user.BirthDate.Unix(),
+		Fullname:     user.FullName,
+		Email:        user.Email,
+		Phone:        user.Phone,
+		Birthdate:    user.BirthDate.Unix(),
 		Registerdate: user.RegisterDate.Unix(),
 	}, nil
 }
 
 func (s *ServerAPI) Register(ctx context.Context, in *pb.RegisterRequest) (t *pb.RegisterResponse, err error) {
+	addr, err := mail.ParseAddress(in.GetEmail())
+	if err != nil || addr.Address != in.Email || len(in.Email) > 254 || len(in.Password) < 8 || len(in.Password) > 72 || strings.TrimSpace(in.Fullname) == "" || len(in.Fullname) > 127 || len(in.Phone) > 12 || in.Birthdate > time.Now().Unix() {
+		return nil, status.Error(codes.InvalidArgument, "invalid registration fields")
+	}
 	msg := in.ProtoReflect()
 	fields := msg.Descriptor().Fields()
 
 	for i := 0; i < fields.Len(); i++ {
 		field := fields.Get(i)
 		if !msg.Has(field) {
-			return nil, status.Error(codes.InvalidArgument, field.TextName() + " is required")
+			return nil, status.Error(codes.InvalidArgument, field.TextName()+" is required")
 		}
 	}
 
 	newUser := domain.User{
 		UserPublic: domain.UserPublic{
-			FullName: in.Fullname,
-			Email: in.Email,
-			Phone: in.Phone,
+			FullName:  in.Fullname,
+			Email:     in.Email,
+			Phone:     in.Phone,
 			BirthDate: time.Unix(in.Birthdate, 0),
 		},
 		Password: in.Password,
@@ -173,7 +186,7 @@ func (s *ServerAPI) Unregister(ctx context.Context, in *emptypb.Empty) (*emptypb
 	}
 
 	if err = s.Registrar.Unregister(ctx, refreshToken); err != nil {
-		log.Println(err)
+
 		if errors.Is(err, database.ErrSessionNotFound) {
 			return nil, status.Error(codes.Unauthenticated, "user session not found")
 		}
@@ -199,7 +212,7 @@ func (s *ServerAPI) Refresh(ctx context.Context, in *pb.SourceData) (t *pb.Token
 	if err != nil {
 		switch {
 		case errors.Is(err, database.ErrSessionNotFound):
-			return nil,	status.Error(codes.Unauthenticated, "user session not found")
+			return nil, status.Error(codes.Unauthenticated, "user session not found")
 		case errors.Is(err, services.ErrSourceChanged):
 			return nil, status.Error(codes.PermissionDenied, "attempt to enter from unknown device")
 		default:
@@ -208,7 +221,7 @@ func (s *ServerAPI) Refresh(ctx context.Context, in *pb.SourceData) (t *pb.Token
 	}
 
 	return &pb.TokenResponse{
-		AccessToken: tokens.Access, 
+		AccessToken:  tokens.Access,
 		RefreshToken: tokens.Refresh,
 	}, nil
 }

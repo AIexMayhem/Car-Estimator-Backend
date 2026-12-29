@@ -22,33 +22,31 @@ type IUserRemover interface {
 }
 
 type RegistrarService struct {
-	userSaver IUserSaver
-	userRemover IUserRemover
-	sessionRemover ISessionRemover
+	userSaver       IUserSaver
+	userRemover     IUserRemover
+	sessionRemover  ISessionRemover
 	sessionProvider ISessionProvider
-	logger *slog.Logger
+	logger          *slog.Logger
 }
 
-func NewRegistrarService (
-		userSaver IUserSaver,
-		userRemover IUserRemover,
-		sessionRemover ISessionRemover,
-		sessionProvider ISessionProvider,
-		logger *slog.Logger) *RegistrarService {
+func NewRegistrarService(
+	userSaver IUserSaver,
+	userRemover IUserRemover,
+	sessionRemover ISessionRemover,
+	sessionProvider ISessionProvider,
+	logger *slog.Logger) *RegistrarService {
 	return &RegistrarService{
-		userSaver: userSaver,
-		userRemover: userRemover,
-		sessionRemover: sessionRemover,
+		userSaver:       userSaver,
+		userRemover:     userRemover,
+		sessionRemover:  sessionRemover,
 		sessionProvider: sessionProvider,
-		logger: logger,
+		logger:          logger,
 	}
 }
 
 func (s *RegistrarService) Register(ctx context.Context, user domain.User) (userId uuid.UUID, err error) {
 	log := s.logger.With(
 		slog.String("operation", "register"),
-		slog.String("name", user.FullName),
-		slog.String("email", user.Email),
 	)
 
 	log.Info("proceeding registration...")

@@ -1,7 +1,7 @@
 package database
 
 import (
-	"fmt"
+	"net/url"
 )
 
 type Config struct {
@@ -18,13 +18,9 @@ func (conf *Config) GetPgConnString(defaultConn bool) string {
 		dbName = ""
 	}
 
-	return fmt.Sprintf(
-		"%s://%s:%s@%s/%s?sslmode=disable", conf.Driver, conf.User, conf.Password, conf.Addr, dbName,
-	)
+	return (&url.URL{Scheme: conf.Driver, User: url.UserPassword(conf.User, conf.Password), Host: conf.Addr, Path: "/" + dbName, RawQuery: "sslmode=disable&connect_timeout=5"}).String()
 }
 
 func (conf *Config) GetRedisConnString() string {
-	return fmt.Sprintf(
-		"%s://:%s@%s/%s", conf.Driver, conf.Password, conf.Addr, conf.DBName,
-	)
+	return (&url.URL{Scheme: conf.Driver, User: url.UserPassword("", conf.Password), Host: conf.Addr, Path: "/" + conf.DBName}).String()
 }
