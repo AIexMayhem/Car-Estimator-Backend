@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -37,16 +36,23 @@ func (h *FeedHandler) setupRoutes() {
 }
 
 func (h *FeedHandler) ListListings(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "ListListings"))
 
 	q := r.URL.Query()
-	pageNum, _ := strconv.Atoi(q.Get("page_number"))
-	if pageNum < 1 {
-		pageNum = 1
+	pageNum, pageSize := 1, 10
+	var err error
+	if q.Has("page_number") {
+		pageNum, err = strconv.Atoi(q.Get("page_number"))
 	}
-	pageSize, _ := strconv.Atoi(q.Get("page_size"))
-	if pageSize < 1 {
-		pageSize = 10
+	if err != nil || pageNum < 1 || pageNum > 1000000 {
+		http.Error(w, "invalid page_number", 400)
+		return
+	}
+	if q.Has("page_size") {
+		pageSize, err = strconv.Atoi(q.Get("page_size"))
+	}
+	if err != nil || pageSize < 1 || pageSize > 100 {
+		http.Error(w, "invalid page_size", 400)
+		return
 	}
 	sortByStr := strings.ToUpper(q.Get("sort_by"))
 	sortBy := feed.SortBy_SORT_UNSPECIFIED
@@ -61,8 +67,6 @@ func (h *FeedHandler) ListListings(w http.ResponseWriter, r *http.Request) {
 		},
 		SortBy: sortBy,
 	}
-
-	log.Info("→ gRPC ListListings", slog.Any("req", grpcReq))
 	grpcResp, err := h.client.ListListings(r.Context(), grpcReq)
 	if err != nil {
 		utils.HandleResponseErr(w, h.logger, "ListListings failed: ", err)
@@ -85,17 +89,24 @@ func (h *FeedHandler) ListListings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) SearchListings(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "SearchListings"))
 
 	q := r.URL.Query()
 	query := q.Get("query")
-	pageNum, _ := strconv.Atoi(q.Get("page_number"))
-	if pageNum < 1 {
-		pageNum = 1
+	pageNum, pageSize := 1, 10
+	var err error
+	if q.Has("page_number") {
+		pageNum, err = strconv.Atoi(q.Get("page_number"))
 	}
-	pageSize, _ := strconv.Atoi(q.Get("page_size"))
-	if pageSize < 1 {
-		pageSize = 10
+	if err != nil || pageNum < 1 || pageNum > 1000000 {
+		http.Error(w, "invalid page_number", 400)
+		return
+	}
+	if q.Has("page_size") {
+		pageSize, err = strconv.Atoi(q.Get("page_size"))
+	}
+	if err != nil || pageSize < 1 || pageSize > 100 {
+		http.Error(w, "invalid page_size", 400)
+		return
 	}
 	sortByStr := strings.ToUpper(q.Get("sort_by"))
 	sortBy := feed.SortBy_SORT_UNSPECIFIED
@@ -111,8 +122,6 @@ func (h *FeedHandler) SearchListings(w http.ResponseWriter, r *http.Request) {
 		},
 		SortBy: sortBy,
 	}
-
-	log.Info("→ gRPC SearchListings", slog.Any("req", grpcReq))
 	grpcResp, err := h.client.SearchListings(r.Context(), grpcReq)
 	if err != nil {
 		utils.HandleResponseErr(w, h.logger, "SearchListings failed: ", err)
@@ -135,12 +144,9 @@ func (h *FeedHandler) SearchListings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) GetListing(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "GetListing"))
 
 	id := mux.Vars(r)["listingId"]
 	grpcReq := &feed.GetListingRequest{ListingId: id}
-
-	log.Info("→ gRPC GetListing", slog.String("id", id))
 	grpcResp, err := h.client.GetListing(r.Context(), grpcReq)
 	if err != nil {
 		utils.HandleResponseErr(w, h.logger, "GetListing failed: ", err)
@@ -155,18 +161,16 @@ func (h *FeedHandler) GetListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) CreateListing(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "CreateListing"))
 
 	var body domain.CreateListingRequest
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "bad JSON: "+err.Error(), http.StatusBadRequest)
+	if err := utils.ParseJson(r.Body, &body); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
 
 	grpcReq := &feed.CreateListingRequest{
 		Listing: mappers.ToMessage(&body.Listing),
 	}
-	log.Info("→ gRPC CreateListing", slog.Any("req", grpcReq))
 
 	grpcResp, err := h.client.CreateListing(r.Context(), grpcReq)
 	if err != nil {
@@ -181,12 +185,11 @@ func (h *FeedHandler) CreateListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) UpdateListing(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "UpdateListing"))
 
 	listingId := mux.Vars(r)["listingId"]
 	var body domain.UpdateListingRequest
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "bad JSON: "+err.Error(), http.StatusBadRequest)
+	if err := utils.ParseJson(r.Body, &body); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
 	body.Listing.ListingId = listingId
@@ -194,8 +197,6 @@ func (h *FeedHandler) UpdateListing(w http.ResponseWriter, r *http.Request) {
 	grpcReq := &feed.UpdateListingRequest{
 		Listing: mappers.ToMessage(&body.Listing),
 	}
-
-	log.Info("→ gRPC UpdateListing", slog.Any("req", grpcReq))
 	grpcResp, err := h.client.UpdateListing(r.Context(), grpcReq)
 	if err != nil {
 		utils.HandleResponseErr(w, h.logger, "UpdateListing failed: ", err)
@@ -209,10 +210,8 @@ func (h *FeedHandler) UpdateListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) DeleteListing(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "DeleteListing"))
 
 	listingId := mux.Vars(r)["listingId"]
-	log.Info("→ gRPC DeleteListing", slog.String("Id", listingId))
 
 	grpcResp, err := h.client.DeleteListing(r.Context(), &feed.DeleteListingRequest{
 		ListingId: listingId,
@@ -227,12 +226,11 @@ func (h *FeedHandler) DeleteListing(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FeedHandler) AddToFavorites(w http.ResponseWriter, r *http.Request) {
-	log := h.logger.With(slog.String("op", "AddToFavorites"))
 
 	userId := mux.Vars(r)["userId"]
 	var body domain.AddToFavoritesRequest
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		http.Error(w, "bad JSON: "+err.Error(), http.StatusBadRequest)
+	if err := utils.ParseJson(r.Body, &body); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
 		return
 	}
 
@@ -240,8 +238,6 @@ func (h *FeedHandler) AddToFavorites(w http.ResponseWriter, r *http.Request) {
 		UserId:    userId,
 		ListingId: body.ListingId,
 	}
-
-	log.Info("→ gRPC AddToFavorites", slog.Any("req", grpcReq))
 	grpcResp, err := h.client.AddToFavorites(r.Context(), grpcReq)
 	if err != nil {
 		utils.HandleResponseErr(w, h.logger, "AddToFavorites failed: ", err)

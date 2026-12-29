@@ -1,51 +1,33 @@
 package utils
 
 import (
-	"log/slog"
-	"net/http"
-	"strings"
-
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"log/slog"
+	"net"
+	"net/http"
 )
 
-var (
-	CodeMapper = map[codes.Code]int {
-		codes.OK: 200,
-		codes.InvalidArgument: 400,
-		codes.Unauthenticated: 401,
-		codes.PermissionDenied: 403,
-		codes.NotFound: 404,
-		codes.AlreadyExists: 409,
-		codes.Internal: 500,
-	}
-)
+var statusCodes = map[codes.Code]int{
+	codes.InvalidArgument: 400, codes.Unauthenticated: 401, codes.PermissionDenied: 403,
+	codes.NotFound: 404, codes.AlreadyExists: 409, codes.FailedPrecondition: 412,
+	codes.ResourceExhausted: 429, codes.Unavailable: 503, codes.DeadlineExceeded: 504, codes.Canceled: 408,
+}
 
 func HandleResponseErr(w http.ResponseWriter, logger *slog.Logger, msg string, err error) {
-	code := 500
-	st, ok := status.FromError(err)
+	rpc := status.Code(err)
+	code, ok := statusCodes[rpc]
 	if !ok {
-		logger.Warn("Non-gRPC error", slog.Any("error", err))
-		http.Error(w, err.Error(), code)
-		return 
+		code = 500
 	}
-	logger.Error(msg + st.Message())
-	code = CodeMapper[st.Code()]
-	http.Error(w, msg + st.Message(), code)
+	logger.Warn("upstream call failed", "operation", msg, "code", rpc.String())
+	http.Error(w, http.StatusText(code), code)
 }
 
 func GetClientIp(r *http.Request) string {
-	ipList := r.Header.Get("X-Forwarded-For")
-	if ipList != "" {
-		return strings.Split(ipList, ",")[0]
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
 	}
-	return r.RemoteAddr
-}
-
-func GetAccessToken(r *http.Request) string {
-	token := r.Header.Get("Authorization")
-	if len(token) > len("Bearer ") {
-		token = token[len("Bearer "):]
-	}
-	return token
+	return host
 }

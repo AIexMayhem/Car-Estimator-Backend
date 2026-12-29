@@ -17,7 +17,7 @@ import (
 )
 
 type ProfileHandler struct {
-	r *mux.Router
+	r      *mux.Router
 	logger *slog.Logger
 	client profile.ProfileServiceClient
 }
@@ -42,22 +42,20 @@ func (h *ProfileHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	ipAddr := utils.GetClientIp(r) 
+	ipAddr := utils.GetClientIp(r)
 	userAgent := r.UserAgent()
 
 	log := h.logger.With(
 		slog.String("operation", "login"),
-		slog.String("email", body.Email),
-		slog.String("source", ipAddr + " " + userAgent),
 	)
 
 	log.Info("Attempt to login. Calling profile gRPC service...")
 
 	response, err := h.client.Login(r.Context(), &profile.LoginRequest{
-		Email: body.Email,
+		Email:    body.Email,
 		Password: body.Password,
 		Source: &profile.SourceData{
-			Ip: ipAddr,
+			Ip:        ipAddr,
 			UserAgent: userAgent,
 		},
 	})
@@ -73,18 +71,16 @@ func (h *ProfileHandler) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	utils.RenderJson(w, domain.LoginResponse{
 		UserId: id,
 		TokenResponse: domain.TokenResponse{
-			Access: response.GetTokens().AccessToken,
+			Access:  response.GetTokens().AccessToken,
 			Refresh: response.GetTokens().RefreshToken,
 		},
 	})
 }
 
 func (h *ProfileHandler) LogoutHandler(w http.ResponseWriter, r *http.Request) {
-	source := utils.GetClientIp(r) + " " + r.UserAgent()
 
 	log := h.logger.With(
 		slog.String("opetation", "logout"),
-		slog.String("source", source),
 	)
 
 	log.Info("Attempt to logout. Calling profile gRPC service...")
@@ -137,11 +133,11 @@ func (h *ProfileHandler) GetUserHandler(w http.ResponseWriter, r *http.Request) 
 	)
 
 	utils.RenderJson(w, domain.UserResponse{
-		Id: uuid.MustParse(response.GetUserId().GetValue()),
-		FullName: response.GetFullname(),
-		Email: response.GetEmail(),
-		Phone: response.GetPhone(),
-		BirthDate: time.Unix(response.GetBirthdate(), 0),
+		Id:           uuid.MustParse(response.GetUserId().GetValue()),
+		FullName:     response.GetFullname(),
+		Email:        response.GetEmail(),
+		Phone:        response.GetPhone(),
+		BirthDate:    time.Unix(response.GetBirthdate(), 0),
 		RegisterDate: time.Unix(response.GetRegisterdate(), 0),
 	})
 }
@@ -154,7 +150,7 @@ func (h *ProfileHandler) RefreshHandler(w http.ResponseWriter, r *http.Request) 
 	log.Info("Start refreshing process. Calling profile gRPC service...")
 
 	refreshToken := r.Header.Get("RefreshToken")
-	ipAddr := utils.GetClientIp(r) 
+	ipAddr := utils.GetClientIp(r)
 	userAgent := r.UserAgent()
 
 	md := metadata.Pairs(
@@ -163,7 +159,7 @@ func (h *ProfileHandler) RefreshHandler(w http.ResponseWriter, r *http.Request) 
 
 	ctx := metadata.NewOutgoingContext(r.Context(), md)
 	response, err := h.client.Refresh(ctx, &profile.SourceData{
-		Ip: ipAddr,
+		Ip:        ipAddr,
 		UserAgent: userAgent,
 	})
 
@@ -173,7 +169,7 @@ func (h *ProfileHandler) RefreshHandler(w http.ResponseWriter, r *http.Request) 
 	}
 
 	utils.RenderJson(w, domain.TokenResponse{
-		Access: response.GetAccessToken(),
+		Access:  response.GetAccessToken(),
 		Refresh: response.GetRefreshToken(),
 	})
 }
@@ -188,8 +184,6 @@ func (h *ProfileHandler) RegisterHandler(w http.ResponseWriter, r *http.Request)
 
 	log := h.logger.With(
 		slog.String("operation", "register"),
-		slog.String("username", body.FullName),
-		slog.String("email", body.Email),
 	)
 
 	bd, err := time.Parse("2006-01-02", body.BirthDate)
@@ -201,10 +195,10 @@ func (h *ProfileHandler) RegisterHandler(w http.ResponseWriter, r *http.Request)
 	log.Info("Start register process. Calling profile gRPC service...")
 
 	response, err := h.client.Register(r.Context(), &profile.RegisterRequest{
-		Fullname: body.FullName,
-		Email: body.Email,
-		Phone: body.Phone,
-		Password: body.Password,
+		Fullname:  body.FullName,
+		Email:     body.Email,
+		Phone:     body.Phone,
+		Password:  body.Password,
 		Birthdate: bd.Unix(),
 	})
 
@@ -222,11 +216,9 @@ func (h *ProfileHandler) RegisterHandler(w http.ResponseWriter, r *http.Request)
 }
 
 func (h *ProfileHandler) UnregisterHandler(w http.ResponseWriter, r *http.Request) {
-	source := utils.GetClientIp(r) + " " + r.UserAgent()
 
 	log := h.logger.With(
 		slog.String("opetation", "logout"),
-		slog.String("source", source),
 	)
 
 	log.Info("Start	unregister process. Calling profile gRPC service...")

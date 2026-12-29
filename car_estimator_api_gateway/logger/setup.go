@@ -11,7 +11,7 @@ func SetupLogger(env, filename string) (*slog.Logger, error) {
 	var out io.Writer
 
 	if filename != "" {
-		file , err := os.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
+		file, err := os.OpenFile(filename, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0666)
 		if err != nil {
 			return nil, err
 		}
@@ -20,16 +20,16 @@ func SetupLogger(env, filename string) (*slog.Logger, error) {
 		out = os.Stdout
 	}
 
-    switch env {
-    case "local":
-        log = slog.New(
+	switch env {
+	case "local":
+		log = slog.New(
 			slog.NewTextHandler(out, &slog.HandlerOptions{AddSource: true, Level: slog.LevelDebug}),
 		)
-    case "production":
-        log = slog.New(
+	default:
+		log = slog.New(
 			slog.NewJSONHandler(out, &slog.HandlerOptions{Level: slog.LevelInfo}),
 		)
-    }
+	}
 
-    return log, nil
+	return log, nil
 }

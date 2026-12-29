@@ -13,6 +13,9 @@ func ParseJson(r io.Reader, v any) error {
 		return fmt.Errorf("can't read json: %v", err)
 	}
 
+	if string(bytes) == "null" {
+		return fmt.Errorf("object required")
+	}
 	if err = json.Unmarshal(bytes, v); err != nil {
 		return fmt.Errorf("can't unpack json: %v", err)
 	}

@@ -19,7 +19,10 @@ func main() {
 		log.Fatalln(err)
 	}
 
-	s := server.NewServer(conf, logger)
+	s, err := server.NewServer(conf, logger)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	if err = s.Run(); err != nil {
 		log.Fatalln(err)

@@ -17,7 +17,7 @@ import (
 )
 
 type PredictionHandler struct {
-	r *mux.Router
+	r      *mux.Router
 	logger *slog.Logger
 	client model.PredictionServiceClient
 }
@@ -37,9 +37,9 @@ func (h *PredictionHandler) GetImagesHandler(w http.ResponseWriter, r *http.Requ
 	)
 
 	carInfo := map[string]string{
-		"make": "",
+		"make":  "",
 		"model": "",
-		"year": "",
+		"year":  "",
 	}
 
 	for k := range carInfo {
@@ -57,19 +57,18 @@ func (h *PredictionHandler) GetImagesHandler(w http.ResponseWriter, r *http.Requ
 
 	log.Info(
 		"Try to retreive car images by given params...",
-		slog.Any("params", carInfo),
 	)
 
 	year, err := strconv.Atoi(carInfo["year"])
-	if err != nil {
+	if err != nil || year < 1886 || year > 2100 {
 		http.Error(w, "year param has wrong format", http.StatusBadRequest)
 		return
 	}
 
 	response, err := h.client.GetImages(r.Context(), &model.ImagesRequest{
-		Make: carInfo["make"],
+		Make:  carInfo["make"],
 		Model: carInfo["model"],
-		Year: int32(year),
+		Year:  int32(year),
 	})
 
 	if err != nil {
@@ -93,28 +92,27 @@ func (h *PredictionHandler) PredictionHandler(w http.ResponseWriter, r *http.Req
 
 	params := new(domain.PredictionRequest)
 	if err := utils.ParseJson(r.Body, params); err != nil {
-		http.Error(w, "failed to decode prediction request body: " + err.Error(), http.StatusBadRequest)
+		http.Error(w, "failed to decode prediction request body: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err := validatePredictionRequest(params); err != nil {
-		http.Error(w, "invalid prediction request: " + err.Error(), http.StatusBadRequest)
+		http.Error(w, "invalid prediction request: "+err.Error(), http.StatusBadRequest)
 		return
 	}
 
 	log.Info(
 		"Send given params to the prediction service...",
-		slog.Any("params", params),
 	)
 
 	response, err := h.client.Predict(r.Context(), &model.PredictRequest{
-		Make: params.Make,
-		Model: params.Model,
-		Year: int32(params.Year),
-		Hp: int32(params.Hp),
-		Body: params.Body,
+		Make:     params.Make,
+		Model:    params.Model,
+		Year:     int32(params.Year),
+		Hp:       int32(params.Hp),
+		Body:     params.Body,
 		Yearsell: int32(params.YearSell),
 		Odometer: int32(params.Odometer),
-		Color: params.Color,
+		Color:    params.Color,
 	})
 
 	if err != nil {
@@ -123,16 +121,16 @@ func (h *PredictionHandler) PredictionHandler(w http.ResponseWriter, r *http.Req
 	}
 
 	imageB64 := base64.StdEncoding.EncodeToString(response.GraphPng)
-	
+
 	log.Info(
 		"Successfully received prediction from the model!",
 	)
 
 	utils.RenderJson(w, &domain.PredictionResponse{
-		Price: int(response.GetPrice()),
+		Price:     int(response.GetPrice()),
 		SellCount: int(response.GetSellCount()),
-		Urls: response.GetPhotoUrls(),
-		GraphImg: imageB64,
+		Urls:      response.GetPhotoUrls(),
+		GraphImg:  imageB64,
 	})
 }
 
@@ -153,6 +151,9 @@ func validatePredictionRequest(params *domain.PredictionRequest) error {
 	}
 	if params.Color == "" {
 		return fmt.Errorf("color is required")
+	}
+	if params.YearSell > 2100 || params.Hp > 10000 || params.Odometer > 10000000 {
+		return fmt.Errorf("prediction value out of range")
 	}
 	if params.Year < 1886 {
 		return fmt.Errorf("year must be 1886 or later")
