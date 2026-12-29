@@ -1,189 +1,65 @@
 # Car Estimator Backend
 
-Единый backend-каталог для микросервисов Car Estimator.
+[![Verify and deliver](https://github.com/AIexMayhem/Car-Estimator-Backend/actions/workflows/ci.yml/badge.svg)](https://github.com/AIexMayhem/Car-Estimator-Backend/actions/workflows/ci.yml)
 
-Фронтенд находится отдельно и не входит в этот compose.
+An HTTP API for estimating used car prices, browsing listings and managing favorites. Three Go services and a Python inference service share versioned gRPC contracts. [Web client](https://github.com/AIexMayhem/Car-Estimator) · [OpenAPI](docs/openapi.yaml) · [Operations](docs/operations.md)
 
-## Состав
-
-Активные сервисы в `docker-compose.yml`:
-
-- `gateway` - HTTP API Gateway.
-- `authorization` - gRPC-сервис авторизации и профиля.
-- `feed` - gRPC-сервис объявлений.
-- `predictor` - gRPC-сервис предсказания цены.
-- `auth_db` - PostgreSQL для `authorization`.
-- `feed_db` - PostgreSQL для `feed`.
-- `redis` - хранилище сессий для `authorization`.
-
-## Требования
-
-- Docker.
-- Docker Compose v2.
-- Свободные локальные порты, указанные в разделе `Порты`.
-
-## Быстрый запуск
-
-```bash
-docker compose up -d
+```mermaid
+flowchart LR
+   Client -->|HTTP :4242| Gateway
+   Gateway -->|gRPC| Auth[Accounts]
+   Gateway -->|gRPC| Feed[Listings]
+   Gateway -->|gRPC| Price[Price estimator]
+   Auth --> Users[(PostgreSQL)]
+   Auth --> Sessions[(Redis)]
+   Feed --> Cars[(PostgreSQL)]
+   Price --> Data[Linear coefficients + CSV]
 ```
 
-Или через Makefile:
+## Run locally
 
-```bash
-make up
+Install Docker with Compose v2 or newer, Make, OpenSSL and Python 3.12. Start from the repository root.
+
+```sh
+make init      # creates a private .env once
+make up        # builds images, applies migrations and waits for readiness
+curl -fsS http://127.0.0.1:4242/readyz
+make smoke     # creates and removes two temporary accounts on this stack
+make down      # preserves volumes
 ```
 
-Compose использует дефолтные значения переменных, поэтому `.env` не обязателен для локального запуска.
+The gateway binds to loopback. Keep the environment file with the volumes. Regenerating passwords does not update initialized databases. Set BASE_URL for test scripts if you change GATEWAY_HTTP_PORT.
 
-## Документация
+## Estimate a price
 
-- [Архитектура](docs/architecture.md)
-- [Сервисы](docs/services.md)
-- [Локальная разработка](docs/local-development.md)
-
-## Настройка окружения
-
-Если нужно поменять порты, пароли или имена баз, создай `.env` из примера:
-
-```bash
-cp .env.example .env
+```sh
+curl -fsS http://127.0.0.1:4242/prediction \
+  -H 'Content-Type: application/json' \
+  -d '{"make":"Toyota","model":"Camry","year":2015,"hp":180,"body":"Sedan","yearSell":2022,"odometer":85000,"color":"Black"}'
 ```
 
-После этого отредактируй `.env`.
+This fixture returns a price of **4724** in the original model's units, a sales count, photo URLs and a base64 PNG. The included historical model has no documented currency, training methodology or held-out accuracy. Use the result for demonstration only. Unsupported categories return HTTP 400. The chart varies the sale year while keeping the other features fixed.
 
-Основные переменные:
+## Verify changes
 
-```env
-GATEWAY_HTTP_PORT=4242
-AUTH_GRPC_PORT=4444
-PREDICTION_GRPC_PORT=50051
-FEED_GRPC_PORT=50052
+Go 1.26 and Python 3.12 match CI. Run the following in a fresh checkout after `make init`.
 
-AUTH_POSTGRES_PORT=5432
-FEED_POSTGRES_PORT=5433
-REDIS_PORT=6379
-
-SECRET_KEY=change-me
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r car_estimator_prediction_price/requirements.txt
+make check
+docker compose -f docker-compose.yml -f compose.ci.yml up --build --wait
+TEST_APP_ADDR=127.0.0.1:14444 make integration
+make smoke
+python3 scripts/load.py
+docker compose -f docker-compose.yml -f compose.ci.yml down
 ```
 
-Для локальной разработки обязательно замени `SECRET_KEY`, если планируется тестировать авторизацию с реальными токенами.
+The integration override exposes the auth gRPC port on loopback only. Use disposable data. The load script sends 120 local feed reads with six workers. It checks for failures and reports latency. It does not establish a production capacity limit.
 
-## Порты
+## Delivery
 
-| Сервис | Внешний порт | Внутренний порт |
-| --- | ---: | ---: |
-| API Gateway | `4242` | `4242` |
-| Authorization gRPC | `4444` | `4444` |
-| Prediction gRPC | `50051` | `50051` |
-| Feed gRPC | `50052` | `50052` |
-| Auth PostgreSQL | `5432` | `5432` |
-| Feed PostgreSQL | `5433` | `5432` |
-| Redis | `6379` | `6379` |
+[GitHub Actions](.github/workflows/ci.yml) runs module verification, vet, race tests, Python tests, Linux image builds, the real PostgreSQL and Redis stack, gRPC integration, HTTP smoke and concurrent reads. A successful release tag such as `v1.2.3` also publishes the four tested images to GHCR. Deployment to an environment is a separate operator action.
 
-## Команды
-
-Собрать образы:
-
-```bash
-docker compose build
-```
-
-Запустить сервисы:
-
-```bash
-docker compose up -d
-```
-
-Посмотреть состояние:
-
-```bash
-docker compose ps
-```
-
-Посмотреть логи:
-
-```bash
-docker compose logs -f
-```
-
-Посмотреть логи конкретного сервиса:
-
-```bash
-docker compose logs -f gateway
-docker compose logs -f authorization
-docker compose logs -f feed
-docker compose logs -f predictor
-```
-
-Остановить сервисы:
-
-```bash
-docker compose down
-```
-
-Остановить сервисы и удалить volumes с данными БД/Redis:
-
-```bash
-docker compose down -v
-```
-
-## API Gateway
-
-Gateway доступен по адресу:
-
-```text
-http://localhost:4242
-```
-
-Он обращается к внутренним gRPC-сервисам по именам compose-сервисов:
-
-```env
-PROFILE_SERVICE_ADDR=authorization:4444
-PREDICTION_SERVICE_ADDR=predictor:50051
-FEED_SERVICE_ADDR=feed:50052
-```
-
-Эти адреса задаются в `docker-compose.yml` и не требуют ручной настройки при обычном локальном запуске.
-
-## Данные
-
-Данные хранятся в Docker volumes:
-
-- `auth_pg_data` - данные PostgreSQL авторизации.
-- `feed_pg_data` - данные PostgreSQL feed-сервиса.
-- `redis_data` - данные Redis.
-
-Чтобы полностью пересоздать окружение с чистыми базами:
-
-```bash
-docker compose down -v
-docker compose up -d --build
-```
-
-## Проверка compose
-
-Проверить итоговую конфигурацию:
-
-```bash
-docker compose config
-```
-
-Короткая проверка без вывода полной конфигурации:
-
-```bash
-docker compose config --quiet
-```
-
-Тот же набор часто используемых команд доступен через `Makefile`: `make build`, `make up`, `make down`, `make logs`, `make config`.
-
-## Диагностика
-
-Если сервис не стартует, сначала проверь статус контейнеров и последние логи:
-
-```bash
-docker compose ps
-docker compose logs --tail=100
-```
-
-Если порт уже занят, поменяй соответствующую переменную в `.env` и перезапусти compose.
+See [migration and release notes](docs/operations.md) before upgrading an existing deployment.

@@ -1,0 +1,695 @@
+openapi: 3.0.3
+info:
+  title: Car Estimator HTTP API
+  version: 1.0.0
+servers:
+- url: http://127.0.0.1:4242
+paths:
+  /profile/register:
+    post:
+      summary: Register with an 8 to 72 byte password
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Registered'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+  /profile/login:
+    post:
+      summary: Create a session
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Session'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+  /profile/users/{userId}:
+    get:
+      summary: Read your own profile
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      security:
+      - access: []
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /profile/refresh:
+    post:
+      summary: Rotate a refresh token
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Tokens'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      security:
+      - refresh: []
+  /profile/logout:
+    delete:
+      summary: Revoke this session
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      security:
+      - refresh: []
+  /profile/unregister:
+    delete:
+      summary: Delete the current account
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      security:
+      - refresh: []
+  /feed/listings:
+    get:
+      summary: Browse listings
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      parameters:
+      - in: query
+        name: page_number
+        schema: &id001
+          type: integer
+          minimum: 1
+          maximum: 1000000
+          default: 1
+      - in: query
+        name: page_size
+        schema: &id002
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 10
+      - in: query
+        name: sort_by
+        schema: &id003
+          type: string
+          enum:
+          - SORT_DATE_ASC
+          - SORT_DATE_DESC
+          - SORT_PRICE_ASC
+          - SORT_PRICE_DESC
+          - SORT_MILEAGE_ASC
+          - SORT_MILEAGE_DESC
+    post:
+      summary: Create a listing for the authenticated seller
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Listing'
+      security:
+      - access: []
+  /feed/listings/search:
+    get:
+      summary: Search make, model and description
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Page'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      parameters:
+      - in: query
+        name: page_number
+        schema: *id001
+      - in: query
+        name: page_size
+        schema: *id002
+      - in: query
+        name: sort_by
+        schema: *id003
+      - in: query
+        name: query
+        schema:
+          type: string
+  /feed/listings/{listingId}:
+    get:
+      summary: Read a listing
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      parameters:
+      - in: path
+        name: listingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      summary: Replace your listing
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Listing'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Listing'
+      security:
+      - access: []
+      parameters:
+      - in: path
+        name: listingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      summary: Delete your listing
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      security:
+      - access: []
+      parameters:
+      - in: path
+        name: listingId
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /feed/users/{userId}/favorites:
+    post:
+      summary: Save a favorite idempotently
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Result'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Favorite'
+      security:
+      - access: []
+      parameters:
+      - in: path
+        name: userId
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /prediction:
+    post:
+      summary: Estimate a car price
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Estimate'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Prediction'
+  /prediction/images/{make}/{model}/{year}:
+    get:
+      summary: Find car photos
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Images'
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+      parameters:
+      - in: path
+        name: make
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: model
+        required: true
+        schema:
+          type: string
+      - in: path
+        name: year
+        required: true
+        schema:
+          type: integer
+  /livez:
+    get:
+      summary: HTTP liveness
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /readyz:
+    get:
+      summary: Check upstream services
+      responses:
+        '200':
+          description: Success
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+  /metrics:
+    get:
+      summary: Prometheus counters
+      responses:
+        '200':
+          description: Success
+          content:
+            text/plain:
+              schema:
+                type: string
+        default:
+          description: Request failure. See HTTP status.
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  securitySchemes:
+    access:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    refresh:
+      type: apiKey
+      name: RefreshToken
+      in: header
+  schemas:
+    Login:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+      - email
+      - password
+    Registration:
+      type: object
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+        phone:
+          type: string
+        fullName:
+          type: string
+        birthDate:
+          type: string
+          format: date
+      required:
+      - email
+      - password
+      - phone
+      - fullName
+      - birthDate
+    Registered:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+      required:
+      - userId
+    Profile:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+        phone:
+          type: string
+        fullName:
+          type: string
+        birthDate:
+          type: string
+          format: date-time
+        registerDate:
+          type: string
+          format: date-time
+      required:
+      - userId
+      - email
+      - phone
+      - fullName
+      - birthDate
+      - registerDate
+    Tokens:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+      required:
+      - accessToken
+      - refreshToken
+    Session:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
+          type: string
+        userId:
+          type: string
+          format: uuid
+      required:
+      - accessToken
+      - refreshToken
+      - userId
+    Prediction:
+      type: object
+      properties:
+        make:
+          type: string
+        model:
+          type: string
+        year:
+          type: integer
+        hp:
+          type: integer
+        body:
+          type: string
+        yearSell:
+          type: integer
+        odometer:
+          type: integer
+        color:
+          type: string
+      required:
+      - make
+      - model
+      - year
+      - hp
+      - body
+      - yearSell
+      - odometer
+      - color
+    Estimate:
+      type: object
+      properties:
+        price:
+          type: integer
+        sell_count:
+          type: integer
+        urls:
+          type: array
+          items:
+            type: string
+        graph_img:
+          type: string
+          format: byte
+      required:
+      - price
+      - sell_count
+      - urls
+      - graph_img
+    Images:
+      type: object
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+      required:
+      - urls
+    Car:
+      type: object
+      properties:
+        listing_id:
+          type: string
+        seller_id:
+          type: string
+        description:
+          type: string
+        posted_at:
+          type: string
+          format: date-time
+        status:
+          type: string
+        deal_type:
+          type: string
+        price:
+          type: number
+        tags:
+          type: array
+          items:
+            type: string
+        car_id:
+          type: string
+        mileage:
+          type: integer
+        owners_count:
+          type: integer
+        accidents_count:
+          type: integer
+        condition:
+          type: string
+        color:
+          type: string
+        config_id:
+          type: string
+        engine_type:
+          type: string
+        engine_volume:
+          type: string
+        engine_power:
+          type: integer
+        cylinders:
+          type: integer
+        transmission:
+          type: string
+        drivetrain:
+          type: string
+        model_id:
+          type: string
+        model_name:
+          type: string
+        make:
+          type: string
+        year:
+          type: integer
+        body_type:
+          type: string
+        generation:
+          type: string
+        weight_kg:
+          type: number
+        seller_name:
+          type: string
+        seller_rating:
+          type: number
+        seller_sales_count:
+          type: integer
+        seller_is_business:
+          type: boolean
+      required:
+      - make
+      - model_name
+      - year
+      - price
+    Listing:
+      type: object
+      properties:
+        listing:
+          $ref: '#/components/schemas/Car'
+      required:
+      - listing
+    Metadata:
+      type: object
+      properties:
+        total_items:
+          type: integer
+        total_pages:
+          type: integer
+        current_page:
+          type: integer
+      required:
+      - total_items
+      - total_pages
+      - current_page
+    Page:
+      type: object
+      properties:
+        listings:
+          type: array
+          items:
+            $ref: '#/components/schemas/Car'
+        page_metadata:
+          $ref: '#/components/schemas/Metadata'
+      required:
+      - listings
+      - page_metadata
+    Favorite:
+      type: object
+      properties:
+        listing_id:
+          type: string
+          format: uuid
+      required:
+      - listing_id
+    Result:
+      type: object
+      properties:
+        success:
+          type: boolean
+      required:
+      - success
